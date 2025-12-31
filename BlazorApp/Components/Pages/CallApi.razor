@@ -1,0 +1,102 @@
+@page "/call-api"
+@using System.Text.Json
+@using Microsoft.Extensions.DependencyInjection
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+
+<PageTitle>Call API Test</PageTitle>
+
+<h1>Issue #52379 Reproduction</h1>
+
+<p>This page demonstrates the issue with accessing <code>AuthenticationStateProvider</code> from a <code>DelegatingHandler</code>.</p>
+
+<div class="mb-3">
+    <button class="btn btn-primary" @onclick="CallApiAsync" disabled="@_isLoading">
+        @if (_isLoading)
+        {
+            <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+            <span> Calling API...</span>
+        }
+        else
+        {
+            <span>Call External API</span>
+        }
+    </button>
+</div>
+
+@if (!string.IsNullOrEmpty(_initResult))
+{
+    <div class="alert alert-info" role="alert">
+        <strong>OnInitializedAsync Result:</strong> @_initResult
+    </div>
+}
+
+@if (!string.IsNullOrEmpty(_result))
+{
+    <div class="card">
+        <div class="card-header">
+            API Response (Button Click)
+        </div>
+        <div class="card-body">
+            <pre>@_result</pre>
+        </div>
+    </div>
+}
+
+@if (!string.IsNullOrEmpty(_error))
+{
+    <div class="alert alert-danger" role="alert">
+        <strong>Error:</strong> @_error
+    </div>
+}
+
+<div class="mt-4">
+    <h4>What's happening?</h4>
+    <p>The <code>HttpClient</code> is injected using Keyed DI with key <code>"ExternalApi"</code>. This keyed service wraps the base client with our <code>AuthenticationStateHandler</code> resolved from the <em>current application scope</em>.</p>
+</div>
+
+@code {
+    [Inject(Key = "ExternalApi")]
+    public HttpClient Http { get; set; } = default!;
+
+    private string? _result;
+    private string? _initResult;
+    private string? _error;
+    private bool _isLoading;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var response = await Http.GetAsync("/echo-user");
+            var content = await response.Content.ReadAsStringAsync();
+            _initResult = $"OnInitializedAsync result: {content}";
+        }
+        catch (Exception ex)
+        {
+            _initResult = $"OnInitializedAsync ERROR: {ex.Message}";
+        }
+    }
+
+    private async Task CallApiAsync()
+    {
+        _isLoading = true;
+        _result = null;
+        _error = null;
+
+        try
+        {
+            var response = await Http.GetAsync("/echo-user");
+            
+            var content = await response.Content.ReadAsStringAsync();
+            _result = $"Status: {response.StatusCode}\n\nResponse:\n{content}";
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+}
